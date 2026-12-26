@@ -1,0 +1,36 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# Blostoot no Netlify — tudo num sítio só:
+#   public/            Visualizador de Ficha + painel do mestre (estático)
+#   netlify/functions/ /api/rolagens e /api/saude (registo em Netlify Blobs)
+# O token do mestre NÃO vai aqui: define MESTRE_TOKEN nas variáveis de
+# ambiente do site no painel do Netlify (ver README.md).
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[build.environment]
+  # @netlify/blobs 11 exige Node 22.12 ou superior
+  NODE_VERSION = "22"
+
+# Links curtos (os .html também funcionam)
+[[redirects]]
+  from = "/visualizador"
+  to = "/visualizador.html"
+  status = 200
+
+[[redirects]]
+  from = "/mestre"
+  to = "/mestre.html"
+  status = 200
+
+[[redirects]]
+  from = "/grimorio"
+  to = "/mestre.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"

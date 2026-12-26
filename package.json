@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  },
+  "description": "Visualizador de Ficha + painel do mestre no Netlify: cada rolagem registada automaticamente em Netlify Blobs.",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "blostoot-netlify-rolagens",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0"
+}

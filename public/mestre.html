@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grimório — Rolagens ao vivo</title>
+<style>
+:root{color-scheme:dark;--tinta:#e8dcc0;--papel:#171208;--carta:#241a0d;--ouro:#c9a45c;--turq:#3fd8c7;--linha:#4a3a20}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1000px 600px at 50% -10%,#2e2110,var(--papel));
+color:var(--tinta);font-family:Georgia,'Times New Roman',serif;padding:20px}
+h1{margin:0 0 4px;font-size:28px;letter-spacing:.5px}h1 .olho{color:var(--turq)}
+.sub{opacity:.75;margin:0 0 18px}.barra{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+input,select,button{background:var(--carta);color:var(--tinta);border:1px solid var(--linha);
+border-radius:8px;padding:9px 12px;font:inherit;font-size:15px}
+button{cursor:pointer}button:hover{border-color:var(--ouro)}
+#estado{font-size:14px;padding:9px 4px}.ok{color:var(--turq)}.mau{color:#ff9a7a}
+#lista{display:grid;gap:10px;max-width:900px}
+.rol{background:linear-gradient(180deg,#2a1f10,var(--carta));border:1px solid var(--linha);
+border-left:4px solid var(--ouro);border-radius:10px;padding:12px 16px;display:flex;gap:16px;align-items:center}
+.rol.nova{animation:brilho 1.6s}@keyframes brilho{from{border-color:var(--turq);box-shadow:0 0 18px #3fd8c755}to{}}
+.total{font-size:34px;font-weight:bold;color:var(--ouro);min-width:64px;text-align:center}
+.quem{font-weight:bold}.titulo{opacity:.95}.detalhe{opacity:.7;font-size:14px}
+.hora{margin-left:auto;opacity:.6;font-size:13px;white-space:nowrap;text-align:right}
+.vazio{opacity:.7;border:1px dashed var(--linha);border-radius:10px;padding:26px;text-align:center;max-width:900px}
+</style></head><body>
+<h1><span class="olho">◉</span> Grimório — Rolagens ao vivo</h1>
+<p class="sub">Cada rolagem feita no Visualizador de Ficha aparece aqui sozinha, segundos depois de ser rolada (registo guardado no Netlify).</p>
+<div class="barra">
+  <input id="token" type="password" placeholder="Token do mestre" size="22">
+  <input id="mesa" placeholder="Mesa (vazio = todas)" size="18">
+  <input id="procura" placeholder="Procurar personagem/rolagem…" size="26">
+  <button id="ligar">Ligar</button>
+  <button id="exportar">Exportar JSON</button>
+  <button id="limpar">Limpar registo</button>
+  <span id="estado">desligado</span>
+</div>
+<div id="lista"><div class="vazio">Escreve o token do mestre e prime <b>Ligar</b>.</div></div>
+<script>
+"use strict";
+// Painel do mestre no Netlify: sem servidor ligado, pergunta à Function
+// de 3 em 3 segundos só pelas rolagens novas (cursor "desde").
+var rolagens=[],timer=null,cursor="",ligado=false;
+var $=function(id){return document.getElementById(id)};
+$("token").value=sessionStorage.getItem("blostoot-mestre-token")||"";
+$("mesa").value=new URLSearchParams(location.search).get("mesa")||"";
+function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){
+  return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function estado(txt,ok){$("estado").textContent=txt;$("estado").className=ok?"ok":"mau"}
+function desenhar(novaId){
+  var q=$("procura").value.toLowerCase(),mesa=$("mesa").value.trim();
+  var lista=rolagens.filter(function(r){
+    if(mesa&&r.mesa!==mesa)return false;
+    if(q&&JSON.stringify(r).toLowerCase().indexOf(q)<0)return false;return true});
+  if(!lista.length){$("lista").innerHTML='<div class="vazio">Ainda sem rolagens. '+
+    'Quando um player rolar no Visualizador, aparece aqui.</div>';return}
+  $("lista").innerHTML=lista.slice().reverse().map(function(r){
+    var quando=r.recebidaEm?new Date(r.recebidaEm).toLocaleString("pt-PT"):(r.horaCliente||"");
+    return '<article class="rol'+(r.id===novaId?" nova":"")+'"><div class="total">'+esc(r.total)+
+      '</div><div><div class="quem">'+esc(r.personagem||"Sem nome")+
+      (r.jogador?' <span style="opacity:.65">('+esc(r.jogador)+')</span>':"")+
+      '</div><div class="titulo">'+esc(r.titulo)+'</div><div class="detalhe">'+esc(r.detalhe)+
+      (r.dados&&r.dados.length?' · dados: '+esc(r.dados.join(", ")):"")+
+      '</div></div><div class="hora">'+esc(quando)+'<br>mesa: '+esc(r.mesa)+"</div></article>"}).join("");
+}
+function cabecalhos(){return{"x-mestre-token":$("token").value.trim()}}
+function pedir(url){
+  return fetch(url,{headers:cabecalhos()}).then(function(r){
+    if(r.status===401)throw new Error("token");
+    if(r.status===503)throw new Error("sem-token");
+    if(!r.ok)throw new Error(r.status);return r.json()});
+}
+function juntar(novas){
+  var ultima=null;
+  (novas||[]).forEach(function(r){
+    if(r.recebidaEm&&r.recebidaEm>cursor)cursor=r.recebidaEm;
+    if(rolagens.some(function(x){return x.id===r.id}))return;
+    rolagens.push(r);ultima=r.id});
+  return ultima;
+}
+function sondar(){
+  if(!ligado||document.hidden)return;
+  pedir("/api/rolagens?limite=500&desde="+encodeURIComponent(cursor))
+  .then(function(d){
+    var nova=juntar(d.rolagens);
+    if(nova)desenhar(nova);
+    estado("● ligado — a receber (verifica de 3 em 3 s)",true);
+  }).catch(function(e){
+    estado(e.message==="token"?"token recusado":
+      e.message==="sem-token"?"MESTRE_TOKEN não definido no Netlify":
+      "ligação falhou — a tentar outra vez…",false)});
+}
+function ligar(){
+  var token=$("token").value.trim();if(!token){estado("falta o token",false);return}
+  sessionStorage.setItem("blostoot-mestre-token",token);
+  estado("a ligar…",true);
+  pedir("/api/rolagens?limite=500").then(function(d){
+    rolagens=[];cursor="";juntar(d.rolagens);desenhar();
+    ligado=true;estado("● ligado — a receber (verifica de 3 em 3 s)",true);
+    if(timer)clearInterval(timer);
+    timer=setInterval(sondar,3000);
+  }).catch(function(e){
+    ligado=false;
+    estado(e.message==="token"?"token recusado":
+      e.message==="sem-token"?"MESTRE_TOKEN não definido no Netlify (ver README)":
+      "não consegui ligar — a Function está publicada?",false)});
+}
+$("ligar").onclick=ligar;
+$("procura").oninput=function(){desenhar()};
+$("mesa").oninput=function(){desenhar()};
+$("exportar").onclick=function(){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(rolagens,null,2)],{type:"application/json"}));
+  a.download="rolagens-blostoot.json";a.click()};
+$("limpar").onclick=function(){
+  if(!confirm("Apagar todo o registo de rolagens? (fica cópia arquivada nos Blobs do Netlify)"))return;
+  fetch("/api/rolagens",{method:"DELETE",headers:cabecalhos()})
+    .then(function(r){if(r.ok){rolagens=[];cursor=new Date().toISOString();desenhar()}})};
+document.addEventListener("visibilitychange",function(){if(!document.hidden)sondar()});
+if($("token").value)ligar();
+</script></body></html>
