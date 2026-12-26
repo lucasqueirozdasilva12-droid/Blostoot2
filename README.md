@@ -128,3 +128,4 @@ teste separada da de produção — rolagens locais não vão para o site.
 | Painel diz «token recusado» | Token escrito ≠ `MESTRE_TOKEN` do Netlify. |
 | Rolagem não aparece | Vê o selo no Visualizador: se disser «por enviar», o player está sem rede — reenvia sozinho. Confirma a mesma `?mesa=`/filtro. |
 | Erro 500 em `/api/rolagens` | Vê **Functions → rolagens → logs** no painel do Netlify. |
+
